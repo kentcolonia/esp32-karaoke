@@ -1,0 +1,54 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>Karaoke TV</title>
+<style>
+body{margin:0 auto;max-width:900px;padding:16px;font-family:system-ui,sans-serif;background:#14213d;color:#fff}
+input,button{font:inherit;padding:12px;border:0;border-radius:6px}
+input{width:100%;box-sizing:border-box;margin-bottom:8px}
+button{background:#ffd60a;color:#14213d;font-weight:700}
+.row{display:flex;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid #33456e}
+.row span{flex:1}.row img{width:96px}
+#player{width:100%;aspect-ratio:16/9;height:auto}
+</style>
+<h2 id="now">Press Start</h2>
+<button id="start">Start karaoke</button>
+<div id="player"></div>
+<p id="next"></p>
+<p>Add songs from your phone: <b id="url"></b></p>
+<script>
+window.onerror=m=>{document.getElementById('now').textContent='Error: '+m};
+</script>
+<script src="https://www.youtube.com/iframe_api"></script>
+<script>
+const $=i=>document.getElementById(i);
+$('url').textContent='http://'+location.host;
+let player,ready=false,cur=0;
+const done=()=>fetch('/done?uid='+cur,{method:'POST'});
+$('start').onclick=()=>{
+  if(!window.YT||!YT.Player){$('now').textContent='YouTube has not loaded. Check the internet or ad blocker, then reload.';return}
+  $('start').hidden=true;
+  poll();
+};
+async function poll(){
+  try{
+    const l=await (await fetch('/q')).json(), s=l[0];
+    $('next').textContent=l[1]?'Next: '+l[1].title:'';
+    if(!s){
+      $('now').textContent='Waiting for a song';
+      if(ready&&cur){player.stopVideo();cur=0}
+    }else if(!player){
+      cur=s.uid;$('now').textContent=s.title;
+      player=new YT.Player('player',{width:'100%',videoId:s.id,playerVars:{autoplay:1,playsinline:1},events:{
+        onReady:()=>{ready=true;player.playVideo()},
+        onStateChange:e=>{if(e.data===0)done()},
+        onError:e=>{$('now').textContent='Cannot play this video (error '+e.data+'). Skipping.';setTimeout(done,3000)}
+      }});
+    }else if(ready&&s.uid!==cur){
+      cur=s.uid;$('now').textContent=s.title;player.loadVideoById(s.id);
+    }
+  }catch(e){$('now').textContent='Error: '+e.message}
+  setTimeout(poll,2000);
+}
+</script>
