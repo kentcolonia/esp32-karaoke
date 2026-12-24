@@ -1,0 +1,56 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>Karaoke</title>
+<style>
+body{margin:0 auto;max-width:900px;padding:16px;font-family:system-ui,sans-serif;background:#14213d;color:#fff}
+input,button{font:inherit;padding:12px;border:0;border-radius:6px}
+input{width:100%;box-sizing:border-box;margin-bottom:8px}
+button{background:#ffd60a;color:#14213d;font-weight:700}
+.row{display:flex;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid #33456e}
+.row span{flex:1}.row img{width:96px}
+#player{width:100%;aspect-ratio:16/9;height:auto}
+</style>
+<h1>Pick a song</h1>
+<input id="s" placeholder="Song title or artist">
+<button id="go">Search</button>
+<div id="results"></div><h2>Queue</h2><div id="queue"></div>
+<script>
+const $=i=>document.getElementById(i);
+function row(box,text,label,fn,img){
+  const d=document.createElement('div');d.className='row';
+  if(img){const m=new Image();m.src=img;d.append(m)}
+  const s=document.createElement('span');s.textContent=text;
+  const b=document.createElement('button');b.textContent=label;b.onclick=()=>fn(b);
+  d.append(s,b);box.append(d);
+}
+async function search(){
+  const term=$('s').value.trim();if(!term)return;
+  $('results').textContent='Searching…';
+  try{
+    const key=await (await fetch('/key')).text();
+    const r=await fetch('https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&videoEmbeddable=true&maxResults=10&q='
+      +encodeURIComponent(term+' karaoke')+'&key='+key);
+    const j=await r.json();
+    if(j.error)throw new Error(j.error.message);
+    $('results').textContent=j.items.length?'':'No songs found. Try other words.';
+    for(const v of j.items){
+      const t=new DOMParser().parseFromString(v.snippet.title,'text/html').body.textContent;
+      row($('results'),t,'Add',async b=>{
+        const a=await fetch('/add?id='+v.id.videoId+'&title='+encodeURIComponent(t.slice(0,90)),{method:'POST'});
+        b.textContent=a.ok?'Added':'Queue full';load();
+      },v.snippet.thumbnails.default.url);
+    }
+  }catch(e){$('results').textContent='Search failed: '+e.message}
+}
+async function load(){
+  const list=await (await fetch('/q')).json();
+  $('queue').textContent=list.length?'':'No songs yet. Search and add one.';
+  list.forEach((x,i)=>row($('queue'),(i?i+'. ':'Now playing: ')+x.title,i?'Remove':'Skip',
+    async()=>{await fetch('/done?uid='+x.uid,{method:'POST'});load()}));
+}
+$('go').onclick=search;
+$('s').onkeydown=e=>{if(e.key==='Enter')search()};
+load();setInterval(load,4000);
+</script>
