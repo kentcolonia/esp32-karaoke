@@ -70,6 +70,18 @@ class KaraokeServer {
     }
   }
 
+  String? addSong(String id, String title) {
+    if (!_videoIdPattern.hasMatch(id) || title.length > 400) {
+      return 'bad request';
+    }
+    if (_queue.length >= maxSongs) {
+      return 'full';
+    }
+    _queue.add(Song(uid: _nextUid++, id: id, title: title));
+    onQueueChanged?.call(queue);
+    return null;
+  }
+
   void clearQueue() {
     if (_queue.isEmpty) return;
     _queue.clear();
